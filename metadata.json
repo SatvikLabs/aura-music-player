@@ -1,0 +1,6 @@
+{
+  "name": "AURA",
+  "description": "An offline high-fidelity FLAC music player with dynamic terminal-style neon themes extracted from album art, inspired by retro Winamp skins.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
