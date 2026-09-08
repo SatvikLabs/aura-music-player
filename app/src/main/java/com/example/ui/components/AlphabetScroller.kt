@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -44,9 +45,9 @@ fun AlphabetScroller(
         modifier = modifier
             .width(22.dp)
             .fillMaxHeight()
-            .padding(vertical = 16.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(Color.Black.copy(alpha = 0.4f))
+            .background(Color.Black)
+            .border(1.dp, palette.neonAccent.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
             .onGloballyPositioned { coordinates ->
                 height = coordinates.size.height.toFloat()
             }
@@ -78,8 +79,8 @@ fun AlphabetScroller(
             alphabet.forEach { letter ->
                 val isAvailable = availableLetters.contains(letter)
                 Text(
-                    text = letter.toString(),
-                    color = if (isAvailable) palette.neonAccent else Color.Gray.copy(alpha = 0.4f),
+                    text = if (isAvailable) letter.toString() else "·",
+                    color = if (isAvailable) palette.neonAccent else Color.Gray.copy(alpha = 0.2f),
                     fontSize = 9.sp,
                     fontWeight = if (isAvailable) FontWeight.Bold else FontWeight.Normal,
                     fontFamily = FontFamily.Monospace,

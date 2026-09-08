@@ -16,8 +16,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,8 +28,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.data.RepeatMode
 import com.example.util.AuraPalette
 import com.example.viewmodel.PlayerUiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun MiniPlayer(
@@ -45,16 +47,19 @@ fun MiniPlayer(
     val context = LocalContext.current
     val track = uiState.currentTrack
 
-    val model = remember(track) {
-        val cacheFile = java.io.File(context.cacheDir, "album_art_${track.id}.jpg")
-        if (cacheFile.exists()) {
-            cacheFile
-        } else {
-            track.albumId?.let { albId ->
-                android.content.ContentUris.withAppendedId(
-                    android.net.Uri.parse("content://media/external/audio/albumart"),
-                    albId
-                ).toString()
+    var model by remember(track) { mutableStateOf<Any?>(null) }
+    LaunchedEffect(track) {
+        withContext(Dispatchers.IO) {
+            val cacheFile = java.io.File(context.cacheDir, "album_art_${track.id}.jpg")
+            model = if (cacheFile.exists()) {
+                cacheFile
+            } else {
+                track.albumId?.let { albId ->
+                    android.content.ContentUris.withAppendedId(
+                        android.net.Uri.parse("content://media/external/audio/albumart"),
+                        albId
+                    ).toString()
+                }
             }
         }
     }
@@ -134,60 +139,78 @@ fun MiniPlayer(
         // Playback Buttons Row
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(0.dp) // No extra spacing needed since target is 48.dp
         ) {
             // Prev button
             Box(
                 modifier = Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(palette.neonAccent.copy(alpha = 0.1f))
-                    .border(1.dp, palette.neonAccent.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                    .size(48.dp)
                     .clickable { onPrevClick() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.SkipPrevious,
-                    contentDescription = "Previous Track",
-                    tint = palette.neonAccent,
-                    modifier = Modifier.size(14.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(palette.neonAccent.copy(alpha = 0.1f))
+                        .border(1.dp, palette.neonAccent.copy(alpha = 0.5f), RoundedCornerShape(15.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SkipPrevious,
+                        contentDescription = "Previous Track",
+                        tint = palette.neonAccent,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
             }
 
             // Play/Pause Action Button
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(if (uiState.isPlaying) Color(0xFFD32F2F).copy(alpha = 0.15f) else palette.neonAccent.copy(alpha = 0.15f))
-                    .border(1.5.dp, if (uiState.isPlaying) Color(0xFFD32F2F) else palette.neonAccent, RoundedCornerShape(18.dp))
+                    .size(48.dp)
                     .clickable { onPlayPauseToggle() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = "Play/Pause Toggle",
-                    tint = if (uiState.isPlaying) Color(0xFFD32F2F) else palette.neonAccent,
-                    modifier = Modifier.size(16.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (uiState.isPlaying) Color(0xFFD32F2F) else palette.neonAccent)
+                        .border(1.5.dp, if (uiState.isPlaying) Color(0xFFD32F2F) else palette.neonAccent, RoundedCornerShape(18.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = "Play/Pause Toggle",
+                        tint = Color.Black,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
 
             // Next button
             Box(
                 modifier = Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(palette.neonAccent.copy(alpha = 0.1f))
-                    .border(1.dp, palette.neonAccent.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                    .size(48.dp)
                     .clickable { onNextClick() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.SkipNext,
-                    contentDescription = "Next Track",
-                    tint = palette.neonAccent,
-                    modifier = Modifier.size(14.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(palette.neonAccent.copy(alpha = 0.1f))
+                        .border(1.dp, palette.neonAccent.copy(alpha = 0.5f), RoundedCornerShape(15.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SkipNext,
+                        contentDescription = "Next Track",
+                        tint = palette.neonAccent,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
             }
         }
     }

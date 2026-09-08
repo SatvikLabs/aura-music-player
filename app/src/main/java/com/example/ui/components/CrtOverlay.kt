@@ -80,10 +80,10 @@ fun AuraCrtContainer(
             // Wave Ribbon 1 (Dominant neon accent color)
             val wavePath1 = Path()
             wavePath1.moveTo(0f, centerY)
-            for (px in 0..width.toInt() step 8) {
+            for (px in 0..width.toInt() step 20) { // Larger step for performance
                 val x = px.toFloat()
                 val angle = (x / width) * 2f * Math.PI.toFloat() + phase1
-                val y = centerY + sin(angle) * (height * 0.08f) + sin(angle * 2.2f) * (height * 0.02f)
+                val y = centerY + sin(angle) * (height * 0.08f)
                 wavePath1.lineTo(x, y)
             }
             drawPath(
@@ -95,10 +95,10 @@ fun AuraCrtContainer(
             // Wave Ribbon 2 (Secondary accent color, crossing curve)
             val wavePath2 = Path()
             wavePath2.moveTo(0f, centerY + 40f)
-            for (px in 0..width.toInt() step 8) {
+            for (px in 0..width.toInt() step 20) {
                 val x = px.toFloat()
                 val angle = (x / width) * 2.5f * Math.PI.toFloat() - phase2
-                val y = (centerY + 30f) + cos(angle) * (height * 0.06f) + sin(angle * 1.5f) * (height * 0.015f)
+                val y = (centerY + 30f) + cos(angle) * (height * 0.06f)
                 wavePath2.lineTo(x, y)
             }
             drawPath(
@@ -119,14 +119,14 @@ fun AuraCrtContainer(
             val height = size.height
 
             // Thin horizontal retro scanlines
-            val scanlineStep = 8f
+            val scanlineStep = 12f // less lines
             var y = 0f
             while (y < height) {
                 drawLine(
-                    color = Color.Black.copy(alpha = 0.12f),
+                    color = palette.neonAccent.copy(alpha = 0.05f), // just use normal alpha
                     start = Offset(0f, y),
                     end = Offset(width, y),
-                    strokeWidth = 1.5f
+                    strokeWidth = 2f
                 )
                 y += scanlineStep
             }

@@ -1,32 +1,29 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,391 +45,389 @@ fun EqualizerDeck(
     palette: AuraPalette,
     modifier: Modifier = Modifier
 ) {
-    val presets = listOf("FLAC NEUTRAL", "Flat", "KZ Castor (Harman Target)", "IEM BOOST", "TUBE WARMTH", "BASS MONSTER", "VOCAL PRESENCE")
-    val bands = listOf("PRE", "60", "170", "310", "600", "1K", "3K", "6K", "12K", "14K", "16K")
+    val scrollState = rememberScrollState()
     var showSaveDialog by remember { mutableStateOf(false) }
-    var presetSaveName by remember { mutableStateOf("") }
+    var newPresetName by remember { mutableStateOf("") }
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color(0xFF0F0F13))
-            .border(2.dp, palette.neonAccent.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-            .padding(10.dp)
-            .testTag("equalizer_deck")
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Equalizer Header Block
+        // HEADER: MODE STATUS (PSP/Hardware style)
+        AuraFrame(
+            modifier = Modifier.fillMaxWidth(),
+            borderColor = palette.neonAccent.copy(alpha = 0.5f),
+            borderWidth = 1.5.dp,
+            padding = 10.dp
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "AURA CORE // DSP ENGINE",
+                        color = palette.neonAccent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = if (eqEnabled) "HARDWARE BYPASS: INACTIVE" else "HARDWARE BYPASS: ACTIVE",
+                        color = if (eqEnabled) Color.Green.copy(alpha = 0.7f) else Color.Red.copy(alpha = 0.7f),
+                        fontSize = 8.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+
+                // MODE INDICATOR (Hardware Look)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(palette.neonAccent.copy(alpha = 0.15f))
+                        .border(1.dp, palette.neonAccent.copy(alpha = 0.4f), RoundedCornerShape(2.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "PROFILE: $selectedPreset".uppercase(),
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+        }
+
+        // GRAPH VISUALIZATION
+        AuraFrame(
+            modifier = Modifier.fillMaxWidth(),
+            borderColor = palette.neonAccent.copy(alpha = 0.2f),
+            backgroundColor = Color.Black,
+            padding = 0.dp
+        ) {
+            EqualizerGraph(eqSliders, palette)
+        }
+
+        // SLIDERS DECK
+        AuraFrame(
+            modifier = Modifier.fillMaxWidth(),
+            borderColor = Color.DarkGray.copy(alpha = 0.3f),
+            padding = 12.dp
+        ) {
+            Text(
+                text = "FREQUENCY RESPONSE CALIBRATION",
+                color = Color.Gray,
+                fontSize = 8.sp,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+
+            // Freq bands readout
+            val bands = listOf("31", "62", "125", "250", "500", "1K", "2K", "4K", "8K", "16K")
+            
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Preamplifier slider (index 0)
+                EqVerticalSlider(
+                    label = "PRE",
+                    value = eqSliders.getOrElse(0) { 0f },
+                    onValueChange = { onSliderChanged(0, it) },
+                    palette = palette,
+                    isPre = true
+                )
+
+                // Band sliders (index 1-10)
+                bands.forEachIndexed { index, band ->
+                    EqVerticalSlider(
+                        label = band,
+                        value = eqSliders.getOrElse(index + 1) { 0f },
+                        onValueChange = { onSliderChanged(index + 1, it) },
+                        palette = palette
+                    )
+                }
+            }
+        }
+
+        // PRESETS SELECTOR
+        Text(
+            text = "SYSTEM TARGET PROFILES",
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace
+        )
+
+        val factoryPresets = listOf("Neutral", "Studio", "Warm", "Bass Boost", "Rock", "Metal", "Hip-Hop", "Jazz", "Pop", "Electronic")
+        
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            items(factoryPresets) { preset ->
+                PresetChip(
+                    name = preset,
+                    isSelected = selectedPreset == preset,
+                    onClick = { onPresetSelected(preset) },
+                    palette = palette
+                )
+            }
+        }
+
+        // CUSTOM PRESETS
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "AURA EQUALIZER",
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                // Active indicator dot
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(if (eqEnabled) palette.neonAccent else Color.Red)
-                )
-            }
-
             Text(
-                text = "${if (eqEnabled) "STATE: ON" else "STATE: BYPASS"} // DB-RANGE +12/-12",
-                color = palette.neonAccent.copy(alpha = 0.8f),
-                fontSize = 9.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold
+                text = "USER DEFINED CALIBRATIONS",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
             )
+            IconButton(onClick = { showSaveDialog = true }) {
+                Icon(Icons.Default.Add, null, tint = palette.neonAccent, modifier = Modifier.size(18.dp))
+            }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Preset Chips selection
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            presets.forEach { preset ->
-                val isActive = selectedPreset == preset && eqEnabled
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (isActive) palette.neonAccent else Color(0xFF1D1B22))
-                        .border(
-                            1.dp,
-                            if (isActive) palette.neonAccent else Color.DarkGray,
-                            RoundedCornerShape(4.dp)
-                        )
-                        .clickable { onPresetSelected(preset) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .testTag("preset_chip_$preset")
-                ) {
-                    Text(
-                        text = preset,
-                        color = if (isActive) Color.Black else Color.White,
-                        fontSize = 9.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            // Custom DB presets in the flow!
-            customPresetsList.forEach { cp ->
-                val isActive = selectedPreset == cp.name && eqEnabled
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (isActive) palette.secondaryAccent else Color(0xFF1D1B22))
-                        .border(
-                            1.dp,
-                            if (isActive) palette.secondaryAccent else Color.DarkGray,
-                            RoundedCornerShape(4.dp)
-                        )
-                        .clickable { onLoadCustomPreset(cp) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .testTag("custom_preset_chip_${cp.name}"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = cp.name.uppercase(),
-                        color = if (isActive) Color.Black else Color.White,
-                        fontSize = 9.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
+            items(customPresetsList) { preset ->
+                Box(contentAlignment = Alignment.TopEnd) {
+                    PresetChip(
+                        name = preset.name,
+                        isSelected = selectedPreset == preset.name,
+                        onClick = { onLoadCustomPreset(preset) },
+                        palette = palette
                     )
                     Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete preset",
-                        tint = if (isActive) Color.Black.copy(alpha = 0.6f) else Color.Red.copy(alpha = 0.7f),
+                        Icons.Default.Delete,
+                        null,
+                        tint = Color.Red.copy(alpha = 0.5f),
                         modifier = Modifier
-                            .size(12.dp)
-                            .clickable { onDeleteCustomPreset(cp.id) }
+                            .size(14.dp)
+                            .clickable { onDeleteCustomPreset(preset.id) }
+                            .offset(x = 4.dp, y = (-4).dp)
                     )
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Save preset controller
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "SAVED INTERPOLATION SLOTS",
-                color = palette.secondaryAccent,
-                fontSize = 8.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                text = "SAVE AS CUSTOM",
-                color = palette.neonAccent,
-                fontSize = 8.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(2.dp))
-                    .border(0.5.dp, palette.neonAccent.copy(alpha = 0.6f), RoundedCornerShape(2.dp))
-                    .clickable { showSaveDialog = true }
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                    .testTag("btn_save_presets")
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Mini Frequency curve visualization line at the top of bands, like Winamp skins!
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(28.dp)
-                .background(Color.Black, RoundedCornerShape(2.dp))
-                .border(1.dp, palette.neonAccent.copy(alpha = 0.15f))
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-
-                // Central bypass flat line in gray
-                drawLine(
-                    color = Color.Gray.copy(alpha = 0.2f),
-                    start = Offset(0f, h / 2f),
-                    end = Offset(w, h / 2f),
-                    strokeWidth = 1f
-                )
-
-                // Render dynamic spline connecting the EQ sliders
-                if (eqEnabled) {
-                    // Render subtle dashed Target Curve (Harman Target) (Issue 4B)
-                    val targetGains = listOf(0f, 6.5f, 2.5f, 0f, -1f, 1f, 7.5f, 3.5f, 4f, 2f, 1f)
-                    val targetPath = Path()
-                    val segmentWidth = w / 10f
-                    for (i in 0..10) {
-                        val slValue = targetGains[i]
-                        val scaledY = (h / 2f) - (slValue / 12f) * (h / 2.5f)
-                        val x = i * segmentWidth
-                        if (i == 0) {
-                            targetPath.moveTo(x, scaledY)
-                        } else {
-                            targetPath.lineTo(x, scaledY)
-                        }
-                    }
-                    drawPath(
-                        path = targetPath,
-                        color = palette.secondaryAccent.copy(alpha = 0.4f),
-                        style = Stroke(
-                            width = 1f,
-                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5f, 5f), 0f)
-                        )
-                    )
-
-                    val path = Path()
-                    for (i in 0..10) {
-                        val slValue = eqSliders[i] // ranges -12f to 12f
-                        // Project slValue into coordinate y space (height center at 0)
-                        val scaledY = (h / 2f) - (slValue / 12f) * (h / 2.5f)
-                        val x = i * segmentWidth
-
-                        if (i == 0) {
-                            path.moveTo(x, scaledY)
-                        } else {
-                            path.lineTo(x, scaledY)
-                        }
-                    }
-
-                    drawPath(
-                        path = path,
-                        color = palette.neonAccent,
-                        style = Stroke(width = 2.5f)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // 11 Physical Slider Bars Layout
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            for (i in 0..10) {
-                val bandLabel = bands[i]
-                val sliderVal = eqSliders[i]
-
-                Column(
-                    modifier = Modifier.width(36.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    // Slider Band Legend frequency label
-                    Text(
-                        text = bandLabel,
-                        color = if (i == 0) palette.secondaryAccent else palette.neonAccent.copy(alpha = 0.9f),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    // Physical Vertical Slider Column
-                    Box(
-                        modifier = Modifier
-                            .height(100.dp)
-                            .width(18.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(Color.Black)
-                            .border(1.dp, Color.DarkGray.copy(alpha = 0.5f))
-                            .pointerInput(eqEnabled) {
-                                if (!eqEnabled) return@pointerInput
-                                detectDragGestures(
-                                    onDragStart = { offset ->
-                                        val norm = 1f - (offset.y / size.height).coerceIn(0f, 1f)
-                                        onSliderChanged(i, norm * 24f - 12f)
-                                    },
-                                    onDrag = { change, _ ->
-                                        change.consume()
-                                        val norm = 1f - (change.position.y / size.height).coerceIn(0f, 1f)
-                                        onSliderChanged(i, norm * 24f - 12f)
-                                    }
-                                )
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        // Slider active filling track
-                        val progressNorm = (sliderVal + 12f) / 24f // range 0.0 to 1.0
-                        
-                        // Centered vertical alignment line
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val trackW = size.width
-                            val trackH = size.height
-
-                            // Draw slot track
-                            drawLine(
-                                color = Color.DarkGray,
-                                start = Offset(trackW / 2f, 0f),
-                                end = Offset(trackW / 2f, trackH),
-                                strokeWidth = 2.5f
-                            )
-
-                            // Centered tick mark at 0dB limit
-                            drawLine(
-                                color = palette.secondaryAccent.copy(alpha = 0.4f),
-                                start = Offset(0f, trackH / 2f),
-                                end = Offset(trackW, trackH / 2f),
-                                strokeWidth = 1.5f
-                            )
-
-                            // Physical glowing thumb block drawn directly
-                            val thumbHeight = 12f
-                            val thumbY = (trackH - thumbHeight) * (1f - progressNorm)
-
-                            // Slider metallic knob color changes to red if slider is bypassed/maxed
-                            val knobColor = if (eqEnabled) palette.neonAccent else Color.DarkGray
-
-                            // Track fill line up to knob
-                            drawLine(
-                                color = palette.secondaryAccent.copy(alpha = if (eqEnabled) 0.6f else 0.2f),
-                                start = Offset(trackW / 2f, trackH),
-                                end = Offset(trackW / 2f, thumbY + (thumbHeight / 2f)),
-                                strokeWidth = 3f
-                            )
-
-                            drawRect(
-                                color = knobColor,
-                                topLeft = Offset(1.5f, thumbY),
-                                size = Size(trackW - 3f, thumbHeight)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    // Individual Value reading eg '+3dB'
-                    Text(
-                        text = String.format("%+1.0f", sliderVal),
-                        color = if (eqEnabled) Color.White else Color.DarkGray,
-                        fontSize = 8.sp,
-                        fontFamily = FontFamily.Monospace,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        }
+        
+        Spacer(modifier = Modifier.height(80.dp))
     }
 
-    // SAVE INTERPOLATOR DIALOG
     if (showSaveDialog) {
-        XPDialog(
-            title = "SAVE SIGNAL INTERPOLATOR",
+        AlertDialog(
             onDismissRequest = { showSaveDialog = false },
-            confirmButton = {
-                XPButton(
-                    text = "MOUNT",
-                    onClick = {
-                        if (presetSaveName.isNotBlank()) {
-                            onSaveCustomPreset(presetSaveName, eqSliders)
-                            presetSaveName = ""
-                            showSaveDialog = false
-                        }
-                    },
-                    modifier = Modifier.testTag("confirm_save_preset_btn"),
-                    enabled = presetSaveName.isNotBlank()
+            title = { Text("SAVE CALIBRATION", fontFamily = FontFamily.Monospace, fontSize = 14.sp) },
+            text = {
+                OutlinedTextField(
+                    value = newPresetName,
+                    onValueChange = { newPresetName = it },
+                    label = { Text("Preset Name", fontSize = 12.sp) },
+                    singleLine = true
                 )
             },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (newPresetName.isNotBlank()) {
+                        onSaveCustomPreset(newPresetName, eqSliders)
+                        newPresetName = ""
+                        showSaveDialog = false
+                    }
+                }) { Text("SAVE", color = palette.neonAccent) }
+            },
             dismissButton = {
-                XPButton(text = "ABORT", onClick = { showSaveDialog = false })
-            }
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Tag current slider registers directly to memory block:",
-                    color = Color.Black.copy(alpha = 0.7f),
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
-                )
-                OutlinedTextField(
-                    value = presetSaveName,
-                    onValueChange = { presetSaveName = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("eq_preset_name_input"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color(0xFF0054E3),
-                        unfocusedBorderColor = Color(0xFF808080),
-                        focusedTextColor = Color.Black,
-                        unfocusedTextColor = Color.Black,
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White
-                    ),
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = Color.Black),
-                    placeholder = { Text("SLOT_LABEL", fontSize = 11.sp, color = Color.Gray.copy(alpha = 0.6f)) },
-                    singleLine = true
+                TextButton(onClick = { showSaveDialog = false }) { Text("CANCEL") }
+            },
+            containerColor = Color(0xFF12121A),
+            textContentColor = Color.White,
+            titleContentColor = palette.neonAccent
+        )
+    }
+}
+
+@Composable
+fun EqualizerGraph(
+    eqSliders: List<Float>,
+    palette: AuraPalette,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.fillMaxWidth().height(100.dp)) {
+        val width = size.width
+        val height = size.height
+        val midY = height / 2
+        
+        // Background grid
+        val gridLines = 5
+        for (i in 0..gridLines) {
+            val y = (height / gridLines) * i
+            drawLine(
+                color = Color.DarkGray.copy(alpha = 0.2f),
+                start = Offset(0f, y),
+                end = Offset(width, y),
+                strokeWidth = 1f
+            )
+        }
+
+        val points = if (eqSliders.size > 1) eqSliders.drop(1) else List(10) { 0f }
+        val stepX = width / (points.size - 1).coerceAtLeast(1)
+        val path = Path()
+        
+        points.forEachIndexed { index, value ->
+            val x = index * stepX
+            val y = midY - (value / 15f) * (height / 2f) // Range +/- 15dB
+            if (index == 0) {
+                path.moveTo(x, y)
+            } else {
+                // Bezier for smoothness
+                val prevX = (index - 1) * stepX
+                val prevValue = points[index - 1]
+                val prevY = midY - (prevValue / 15f) * (height / 2f)
+                path.cubicTo(
+                    prevX + stepX / 2f, prevY,
+                    x - stepX / 2f, y,
+                    x, y
                 )
             }
         }
+        
+        drawPath(
+            path = path,
+            brush = Brush.verticalGradient(
+                listOf(palette.eqGradientTop, palette.eqGradientBottom)
+            ),
+            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        
+        // Draw 0dB line (Reference)
+        drawLine(
+            color = palette.neonAccent.copy(alpha = 0.3f),
+            start = Offset(0f, midY),
+            end = Offset(width, midY),
+            strokeWidth = 1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+        )
+    }
+}
+
+@Composable
+fun EqVerticalSlider(
+    label: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    palette: AuraPalette,
+    isPre: Boolean = false
+) {
+    var sliderHeight by remember { mutableIntStateOf(0) }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.width(28.dp).fillMaxHeight()
+    ) {
+        Text(
+            text = label,
+            color = if (isPre) palette.secondaryAccent else Color.White.copy(alpha = 0.6f),
+            fontSize = 8.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold
+        )
+        
+        Spacer(modifier = Modifier.height(8.dp))
+        
+        // INTERACTIVE SLIDER TRACK
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .width(12.dp) // Wider touch target
+                .clip(RoundedCornerShape(2.dp))
+                .background(Color.Black)
+                .onGloballyPositioned { sliderHeight = it.size.height }
+                .pointerInput(Unit) {
+                    detectDragGestures { change, _ ->
+                        change.consume()
+                        if (sliderHeight > 0) {
+                            // Calculate value based on touch Y position
+                            val y = change.position.y
+                            val fraction = 1f - (y / sliderHeight).coerceIn(0f, 1f)
+                            val newValue = (fraction * 24f) - 12f // Map 0..1 to -12..+12
+                            onValueChange(newValue)
+                        }
+                    }
+                },
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            // Level bar (Visual)
+            val normalizedValue = (value + 12f) / 24f
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(normalizedValue.coerceIn(0.01f, 1f))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(palette.eqGradientTop, palette.eqGradientBottom)
+                        )
+                    )
+            )
+
+            // Notch indicator at 0dB
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .align(Alignment.Center)
+                    .background(Color.White.copy(alpha = 0.2f))
+            )
+        }
+        
+        Spacer(modifier = Modifier.height(8.dp))
+        
+        Text(
+            text = if (value >= 0) "+${value.toInt()}" else "${value.toInt()}",
+            color = palette.neonAccent,
+            fontSize = 8.sp,
+            fontFamily = FontFamily.Monospace
+        )
+    }
+}
+
+@Composable
+fun PresetChip(
+    name: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    palette: AuraPalette
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (isSelected) palette.neonAccent.copy(alpha = 0.2f) else Color(0xFF0F0F13))
+            .border(
+                1.dp, 
+                if (isSelected) palette.neonAccent else Color.Gray.copy(alpha = 0.3f), 
+                RoundedCornerShape(4.dp)
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = name.uppercase(),
+            color = if (isSelected) palette.neonAccent else Color.Gray,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace
+        )
     }
 }

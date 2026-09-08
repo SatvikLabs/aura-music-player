@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -24,7 +25,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.Track
+import com.example.ui.theme.LocalAuraColors
 import com.example.util.AuraPalette
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.sin
 
 @Composable
@@ -32,56 +35,27 @@ fun LcdDisplay(
     track: Track,
     isPlaying: Boolean,
     currentTimeSec: Int,
-    visualizerBars: List<Float>,
+    visualizerBars: StateFlow<List<Float>>,
     isHighGain: Boolean,
     eqEnabled: Boolean,
     palette: AuraPalette,
     modifier: Modifier = Modifier
 ) {
-    // Left & Right timer calculations
+    val auraPalette = LocalAuraColors.current
     val elapsedMinutes = currentTimeSec / 60
     val elapsedSeconds = currentTimeSec % 60
     val timerStr = String.format("%02d:%02d", elapsedMinutes, elapsedSeconds)
     val totalStr = track.durationFormatted
 
-    // Custom ticker animation for scrolling track title
-    val infiniteTransition = rememberInfiniteTransition(label = "ticker")
-    val scrollOffset by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = -300f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 10000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "offset"
-    )
-
-    // Store peaks for each visualizer bar for authentic physical decay
-    val barCount = visualizerBars.size
-    val peaks = remember { mutableStateListOf<Float>().apply { addAll(List(barCount) { 0f }) } }
-    
-    LaunchedEffect(visualizerBars) {
-        for (i in 0 until barCount) {
-            val currentVal = visualizerBars[i]
-            if (currentVal > peaks[i]) {
-                peaks[i] = currentVal
-            } else {
-                // Slowly decay peak
-                peaks[i] = (peaks[i] - 0.03f).coerceAtLeast(currentVal)
-            }
-        }
-    }
-
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(Color(0xFF0F0F13))
-            .border(2.dp, palette.neonAccent.copy(alpha = 0.61f), RoundedCornerShape(6.dp))
+            .background(Color.Black)
+            .border(2.dp, auraPalette.neonAccent.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
             .padding(10.dp)
-            .testTag("lcd_display_module")
     ) {
-        // Inner Backlight Glass screen container
+        // LCD Glass Effect
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -89,251 +63,208 @@ fun LcdDisplay(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            palette.screenBacklight.copy(alpha = 0.55f),
-                            palette.screenBacklight.copy(alpha = 0.20f)
+                            auraPalette.lcdGlow.copy(alpha = 0.3f),
+                            auraPalette.lcdGlow.copy(alpha = 0.1f)
                         )
                     )
                 )
-                .border(1.dp, palette.neonAccent.copy(alpha = 0.3f), RoundedCornerShape(3.dp))
-                .padding(8.dp)
+                .border(1.dp, auraPalette.lcdGlow.copy(alpha = 0.2f), RoundedCornerShape(3.dp))
+                .padding(10.dp)
         ) {
-            // Segment 1: Header Ticker, Technical audio specs, and Mode indicators
+            // TOP STATUS LINE
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Audio Quality Tags (resembling typical Y2K tape/audio system indicators)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .background(
-                                color = if (isPlaying) palette.neonAccent else Color.DarkGray,
-                                shape = RoundedCornerShape(2.dp)
-                            )
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "PLAYING",
-                            color = Color.Black,
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .background(
-                                color = if (isHighGain) palette.secondaryAccent else Color.DarkGray,
-                                shape = RoundedCornerShape(2.dp)
-                            )
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "HI-GAIN",
-                            color = Color.Black,
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .background(
-                                color = if (eqEnabled) palette.neonAccent else Color.DarkGray,
-                                shape = RoundedCornerShape(2.dp)
-                            )
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "EQ ON",
-                            color = Color.Black,
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StatusIndicator(text = "PLAYING", active = isPlaying, color = auraPalette.lcdText)
+                    StatusIndicator(text = "HI-GAIN", active = isHighGain, color = auraPalette.lcdText)
+                    StatusIndicator(text = "EQ ON", active = eqEnabled, color = auraPalette.lcdText)
                 }
 
-                // FLAC Bitrate specs digital reading
                 Text(
-                    text = "${track.bitrate} // DIRECT FLAC",
-                    color = palette.neonAccent,
-                    fontSize = 11.sp,
+                    text = "${track.bitrate} // ${track.codec}".uppercase(),
+                    color = auraPalette.lcdText.copy(alpha = 0.6f),
+                    fontSize = 9.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold
                 )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Main Digital timer row & scrolling track title
+            // MAIN DATA BLOCK (PSP STYLE)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Bottom
             ) {
-                // Glowy green LCD Segment Timer
                 Column {
                     Text(
                         text = timerStr,
-                        color = palette.neonAccent,
-                        fontSize = 32.sp,
+                        color = auraPalette.lcdText,
+                        fontSize = 38.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Black,
-                        modifier = Modifier.testTag("digital_clock_display")
+                        letterSpacing = (-1).sp
                     )
                     Text(
                         text = "ELAPSED TIME / TOTAL $totalStr",
-                        color = palette.neonAccent.copy(alpha = 0.7f),
-                        fontSize = 9.sp,
+                        color = auraPalette.lcdText.copy(alpha = 0.6f),
+                        fontSize = 8.sp,
                         fontFamily = FontFamily.Monospace
                     )
                 }
 
-                // Ticker display for track info
+                // RIGHT INFO HUD (LCD Screen inside LCD)
                 Box(
                     modifier = Modifier
-                        .width(180.dp)
-                        .height(38.dp)
+                        .weight(1f)
+                        .padding(start = 16.dp)
+                        .heightIn(min = 44.dp)
                         .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(2.dp))
-                        .border(1.dp, palette.neonAccent.copy(alpha = 0.2f), RoundedCornerShape(2.dp))
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                        .border(1.dp, auraPalette.neonAccent.copy(alpha = 0.2f), RoundedCornerShape(2.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
-                    Column {
+                    Column(verticalArrangement = Arrangement.Center) {
                         Text(
-                            text = track.title,
-                            color = Color.White,
-                            fontSize = 13.sp,
+                            text = track.title.uppercase(),
+                            color = auraPalette.lcdText,
+                            fontSize = 14.sp,
                             fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Black,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier.basicMarquee()
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "${track.artist} - ${track.genre}",
-                            color = palette.neonAccent.copy(alpha = 0.8f),
+                            text = "${track.artist} - Device Audio".uppercase(),
+                            color = auraPalette.lcdText.copy(alpha = 0.8f),
                             fontSize = 9.sp,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier.basicMarquee()
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Physical stats bar: File size, Sampling rate, resolution
+            // TECHNICAL SPEC BAR
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.25f), RoundedCornerShape(2.dp))
+                    .background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(1.dp))
                     .padding(vertical = 4.dp, horizontal = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "RATE: ${track.sampleRate}",
-                    color = palette.neonAccent.copy(alpha = 0.85f),
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace
-                )
-                Text(
-                    text = "BITS: ${track.bitDepth}",
-                    color = palette.neonAccent.copy(alpha = 0.85f),
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace
-                )
-                Text(
-                    text = "SIZE: ${track.fileSize}",
-                    color = palette.neonAccent.copy(alpha = 0.85f),
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace
-                )
+                TechnicalStat(label = "RATE", value = track.sampleRate, color = auraPalette.lcdText)
+                TechnicalStat(label = "BITS", value = track.bitDepth, color = auraPalette.lcdText)
+                TechnicalStat(label = "SIZE", value = track.fileSize, color = auraPalette.lcdText)
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Segment 2: Glowing horizontal frequency spectrum visualizer analyzer
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .background(Color.Black)
-                .border(1.dp, palette.neonAccent.copy(alpha = 0.2f))
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val gridW = size.width
-                val gridH = size.height
+        // ANALYZER MODULE
+        AnalyzerModule(
+            visualizerBars = visualizerBars,
+            neonAccent = auraPalette.neonAccent,
+            secondaryAccent = auraPalette.secondaryAccent
+        )
+    }
+}
 
-                // Write static retro grid backing lines
-                val verticalLines = 12
-                val horizontalLines = 4
-
-                for (i in 1..verticalLines) {
-                    val lx = (gridW / (verticalLines + 1)) * i
-                    drawLine(
-                        color = palette.neonAccent.copy(alpha = 0.08f),
-                        start = Offset(lx, 0f),
-                        end = Offset(lx, gridH),
-                        strokeWidth = 1f
-                    )
-                }
-
-                for (i in 1..horizontalLines) {
-                    val ly = (gridH / (horizontalLines + 1)) * i
-                    drawLine(
-                        color = palette.neonAccent.copy(alpha = 0.08f),
-                        start = Offset(0f, ly),
-                        end = Offset(gridW, ly),
-                        strokeWidth = 1f
-                    )
-                }
-
-                // Bar layout measurements
-                val spacing = 5f
-                val barCountReal = visualizerBars.size
-                val singleBarWidth = (gridW - (spacing * (barCountReal + 1))) / barCountReal
-
-                for (i in 0 until barCountReal) {
-                    val rawHeight = visualizerBars[i]
-                    val peakVal = peaks[i]
-
-                    val barHeight = rawHeight * (gridH - 4f)
-                    val xPos = spacing + i * (singleBarWidth + spacing)
-
-                    // Draw actual sound frequency bar
-                    // Winamp skins style: color gradient transitions from Dynamic Dominant to secondary accents!
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                palette.secondaryAccent,
-                                palette.neonAccent
-                            )
-                        ),
-                        topLeft = Offset(xPos, gridH - barHeight),
-                        size = Size(singleBarWidth, barHeight),
-                        cornerRadius = CornerRadius(2f, 2f)
-                    )
-
-                    // Peak line indicator that decays slowly
-                    val peakY = gridH - (peakVal * (gridH - 4f))
-                    drawLine(
-                        color = palette.secondaryAccent,
-                        start = Offset(xPos, peakY),
-                        end = Offset(xPos + singleBarWidth, peakY),
-                        strokeWidth = 2.5f
-                    )
-                }
+@Composable
+fun AnalyzerModule(visualizerBars: StateFlow<List<Float>>, neonAccent: Color, secondaryAccent: Color) {
+    val bars by visualizerBars.collectAsState()
+    val barCount = bars.size
+    val peaks = remember { mutableStateListOf<Float>().apply { if (isEmpty()) addAll(List(barCount) { 0f }) } }
+    
+    LaunchedEffect(bars) {
+        for (i in 0 until barCount) {
+            val currentVal = bars[i]
+            if (currentVal > peaks[i]) {
+                peaks[i] = currentVal
+            } else {
+                peaks[i] = (peaks[i] - 0.03f).coerceAtLeast(currentVal)
             }
         }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .background(Color.Black)
+            .border(0.5.dp, neonAccent.copy(alpha = 0.2f))
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 2.dp)) {
+            val gridW = size.width
+            val gridH = size.height
+
+            // Grid lines
+            val vLines = 12
+            val hLines = 4
+            for (i in 1..vLines) {
+                val lx = (gridW / (vLines + 1)) * i
+                drawLine(neonAccent.copy(alpha = 0.05f), Offset(lx, 0f), Offset(lx, gridH), 1f)
+            }
+            for (i in 1..hLines) {
+                val ly = (gridH / (hLines + 1)) * i
+                drawLine(neonAccent.copy(alpha = 0.05f), Offset(0f, ly), Offset(gridW, ly), 1f)
+            }
+
+            if (barCount == 0) return@Canvas
+            val spacing = 4f
+            val singleBarWidth = (gridW - (spacing * (barCount + 1))) / barCount
+
+            for (i in 0 until barCount) {
+                val rawHeight = bars[i]
+                val peakVal = peaks[i]
+                val barHeight = rawHeight * (gridH - 4f)
+                val xPos = spacing + i * (singleBarWidth + spacing)
+
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(secondaryAccent, neonAccent)),
+                    topLeft = Offset(xPos, gridH - barHeight),
+                    size = Size(singleBarWidth, barHeight),
+                    cornerRadius = CornerRadius(1f, 1f)
+                )
+
+                // Decay peak
+                val peakY = gridH - (peakVal * (gridH - 4f))
+                drawLine(secondaryAccent, Offset(xPos, peakY), Offset(xPos + singleBarWidth, peakY), 2.5f)
+            }
+        }
+    }
+}
+
+@Composable
+fun StatusIndicator(text: String, active: Boolean, color: Color) {
+    Box(
+        modifier = Modifier
+            .background(Color.Black, RoundedCornerShape(2.dp))
+            .border(1.dp, if (active) color else Color.DarkGray, RoundedCornerShape(2.dp))
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+    ) {
+        Text(
+            text = text,
+            color = if (active) color else Color.DarkGray,
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace
+        )
+    }
+}
+
+@Composable
+fun TechnicalStat(label: String, value: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(text = "$label:", color = Color.White.copy(alpha = 0.5f), fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(text = value.uppercase(), color = color, fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
     }
 }

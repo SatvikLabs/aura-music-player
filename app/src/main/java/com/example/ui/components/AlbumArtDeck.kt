@@ -7,9 +7,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.Track
+import com.example.ui.theme.LocalAuraColors
 import com.example.util.AuraPalette
 import kotlin.math.cos
 import kotlin.math.sin
@@ -41,32 +42,34 @@ fun AlbumArtDeck(
     palette: AuraPalette,
     modifier: Modifier = Modifier
 ) {
+    val auraPalette = LocalAuraColors.current
     // Continuous rotation animation for gears
-    val infiniteTransition = rememberInfiniteTransition(label = "cassette_gears")
-    val rotationAngle by infiniteTransition.animateFloat(
+    val infiniteTransition = rememberInfiniteTransition()
+    val rotationAngleState = infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3000, easing = LinearEasing),
+            animation = tween(12000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "gear_angle"
     )
 
-    val currentRotation = if (isPlaying) rotationAngle else 0f
-
     val context = androidx.compose.ui.platform.LocalContext.current
-    val albumArtModel = remember(track) {
-        val cacheFile = java.io.File(context.cacheDir, "album_art_${track.id}.jpg")
-        if (cacheFile.exists()) {
-            cacheFile
-        } else if (track.albumId != null && track.albumId > 0L) {
-            android.content.ContentUris.withAppendedId(
-                android.net.Uri.parse("content://media/external/audio/albumart"),
-                track.albumId
-            )
-        } else {
-            null
+    var albumArtModel by remember(track) { mutableStateOf<Any?>(null) }
+    LaunchedEffect(track) {
+        withContext(Dispatchers.IO) {
+            val cacheFile = java.io.File(context.cacheDir, "album_art_${track.id}.jpg")
+            albumArtModel = if (cacheFile.exists()) {
+                cacheFile
+            } else if (track.albumId != null && track.albumId > 0L) {
+                android.content.ContentUris.withAppendedId(
+                    android.net.Uri.parse("content://media/external/audio/albumart"),
+                    track.albumId
+                )
+            } else {
+                null
+            }
         }
     }
 
@@ -74,8 +77,8 @@ fun AlbumArtDeck(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(Color(0xFF131317))
-            .border(2.dp, palette.neonAccent.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+            .background(Brush.verticalGradient(listOf(auraPalette.chassisStart, auraPalette.chassisEnd)))
+            .border(2.dp, auraPalette.neonAccent.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
             .padding(12.dp)
             .testTag("album_art_deck"),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -88,24 +91,27 @@ fun AlbumArtDeck(
         ) {
             Text(
                 text = "AURA DECK [S1]",
-                color = palette.neonAccent,
+                color = auraPalette.neonAccent,
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold
             )
 
-            TechnicalGauge(label = "IEM COMPATIBLE", status = "IMPEDANCE: 16Ω", color = palette.neonAccent)
-            TechnicalGauge(label = "DAC CONVERSION", status = "MQA BYPASS", color = palette.secondaryAccent)
-            TechnicalGauge(label = "BIAS OPTIMIZER", status = "CrO2 TYPE II", color = palette.neonAccent)
+            TechnicalGauge(label = "IEM COMPATIBLE", status = "IMPEDANCE: 16Ω", color = auraPalette.neonAccent)
+            TechnicalGauge(label = "DAC CONVERSION", status = "MQA BYPASS", color = auraPalette.screenBacklight.copy(alpha = 1.0f))
+            TechnicalGauge(label = "BIAS OPTIMIZER", status = "CrO2 TYPE II", color = auraPalette.secondaryAccent)
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = "Y2K METAL BIAS",
-                color = Color.White.copy(alpha = 0.5f),
+                color = Color.White.copy(alpha = 0.3f),
                 fontSize = 7.sp,
-                fontFamily = FontFamily.Monospace
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 1.sp
             )
         }
+
+        Spacer(modifier = Modifier.width(12.dp))
 
         // Right portion: Skeuomorphic Cassette Tape
         Box(
@@ -129,8 +135,13 @@ fun AlbumArtDeck(
                 val topY = (canvasH - tapeH) / 2f
 
                 // 1. Cassette Outer Body Shell (Dark grey plastic bevel look)
+                val shellBrush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFF2C2C35), Color(0xFF131317)),
+                    startY = topY,
+                    endY = topY + tapeH
+                )
                 drawRoundRect(
-                    color = Color(0xFF1C1C24),
+                    brush = shellBrush,
                     topLeft = Offset(leftX, topY),
                     size = Size(tapeW, tapeH),
                     cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
@@ -138,7 +149,7 @@ fun AlbumArtDeck(
 
                 // Bezel outer glowing line
                 drawRoundRect(
-                    color = palette.neonAccent.copy(alpha = 0.35f),
+                    color = auraPalette.neonAccent.copy(alpha = 0.35f),
                     topLeft = Offset(leftX, topY),
                     size = Size(tapeW, tapeH),
                     cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
@@ -167,7 +178,7 @@ fun AlbumArtDeck(
                     close()
                 }
                 drawPath(trapezoidPath, Color(0xFF131317))
-                drawPath(trapezoidPath, palette.neonAccent.copy(alpha = 0.3f), style = Stroke(width = 1.5.dp.toPx()))
+                drawPath(trapezoidPath, auraPalette.neonAccent.copy(alpha = 0.3f), style = Stroke(width = 1.5.dp.toPx()))
 
                 // Exposed tape line in bottom holes
                 val exposedTapeY = topY + tapeH - 6.dp.toPx()
@@ -203,7 +214,7 @@ fun AlbumArtDeck(
                     cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
                 )
                 drawRoundRect(
-                    color = palette.neonAccent.copy(alpha = 0.25f),
+                    color = auraPalette.neonAccent.copy(alpha = 0.25f),
                     topLeft = Offset(windowX, windowY),
                     size = Size(windowW, windowH),
                     cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
@@ -232,6 +243,7 @@ fun AlbumArtDeck(
                 drawCircle(Color(0xFF8E8E93), hubR, Offset(rightSpoolX, spoolY))
 
                 // Left Spool gear teeth (rotating)
+                val currentRotation = if (isPlaying) rotationAngleState.value else 0f
                 rotate(degrees = currentRotation, pivot = Offset(leftSpoolX, spoolY)) {
                     drawCircle(Color.Black, hubR * 0.5f, Offset(leftSpoolX, spoolY))
                     // Gear teeth marks
@@ -255,7 +267,7 @@ fun AlbumArtDeck(
                 }
 
                 // Window ticks (Tape progress markers: 100...50...0)
-                val textCol = palette.neonAccent.copy(alpha = 0.5f)
+                val textCol = auraPalette.neonAccent.copy(alpha = 0.5f)
                 val lineH = 3.dp.toPx()
                 drawLine(textCol, Offset(windowX + windowW * 0.5f, windowY + 2.dp.toPx()), Offset(windowX + windowW * 0.5f, windowY + 2.dp.toPx() + lineH), 1.5f)
                 drawLine(textCol, Offset(windowX + windowW * 0.35f, windowY + 2.dp.toPx()), Offset(windowX + windowW * 0.35f, windowY + 2.dp.toPx() + lineH), 1.5f)
@@ -271,7 +283,7 @@ fun AlbumArtDeck(
                         .align(Alignment.CenterStart)
                         .offset(x = 18.dp)
                         .size(54.dp)
-                        .border(1.dp, palette.neonAccent.copy(alpha = 0.4f), RoundedCornerShape(2.dp))
+                        .border(1.dp, auraPalette.neonAccent.copy(alpha = 0.4f), RoundedCornerShape(2.dp))
                 )
             } else {
                 // Placeholder geometric art if no album art
@@ -280,11 +292,11 @@ fun AlbumArtDeck(
                         .align(Alignment.CenterStart)
                         .offset(x = 18.dp)
                         .size(54.dp)
-                        .background(palette.darkBackground)
-                        .border(1.dp, palette.neonAccent.copy(alpha = 0.4f), RoundedCornerShape(2.dp)),
+                        .background(auraPalette.darkBackground)
+                        .border(1.dp, auraPalette.neonAccent.copy(alpha = 0.4f), RoundedCornerShape(2.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("AURA", color = palette.neonAccent, fontSize = 9.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    Text("AURA", color = auraPalette.neonAccent, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -296,7 +308,7 @@ fun TechnicalGauge(label: String, status: String, color: Color) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = label,
-            color = Color.White.copy(alpha = 0.61f),
+            color = Color.White.copy(alpha = 0.5f),
             fontSize = 7.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Medium
@@ -309,13 +321,14 @@ fun TechnicalGauge(label: String, status: String, color: Color) {
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         // Simulated green/orange micro led bar
         Box(
             modifier = Modifier
-                .width(55.dp)
-                .height(4.dp)
-                .background(Color.Black)
+                .width(60.dp)
+                .height(5.dp)
+                .background(Color.Black, RoundedCornerShape(1.dp))
+                .border(0.5.dp, color.copy(alpha = 0.2f), RoundedCornerShape(1.dp))
         ) {
             Box(
                 modifier = Modifier

@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.LocalAuraColors
 import com.example.util.AuraPalette
 
 @Composable
@@ -21,6 +22,7 @@ fun AuraLogo(
     modifier: Modifier = Modifier,
     isPulsing: Boolean = false
 ) {
+    val auraPalette = LocalAuraColors.current
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
     val pulseScale by if (isPulsing) {
         infiniteTransition.animateFloat(
@@ -63,9 +65,9 @@ fun AuraLogo(
         drawCircle(
             brush = Brush.sweepGradient(
                 colors = listOf(
-                    palette.neonAccent.copy(alpha = 0.8f),
-                    palette.secondaryAccent.copy(alpha = 0.8f),
-                    palette.neonAccent.copy(alpha = 0.8f)
+                    auraPalette.neonAccent.copy(alpha = 0.8f),
+                    auraPalette.screenBacklight.copy(alpha = 0.8f),
+                    auraPalette.neonAccent.copy(alpha = 0.8f)
                 ),
                 center = center
             ),
@@ -92,7 +94,7 @@ fun AuraLogo(
             )
 
             drawLine(
-                color = palette.secondaryAccent.copy(alpha = 0.6f),
+                color = auraPalette.screenBacklight.copy(alpha = 0.6f),
                 start = pStart,
                 end = pEnd,
                 strokeWidth = 2f
@@ -111,13 +113,13 @@ fun AuraLogo(
 
         drawPath(
             path = path,
-            color = palette.neonAccent,
+            color = auraPalette.neonAccent,
             style = Stroke(width = 4f, cap = StrokeCap.Round)
         )
 
         // Additional digital sound lines
         drawLine(
-            color = palette.secondaryAccent,
+            color = auraPalette.screenBacklight,
             start = androidx.compose.ui.geometry.Offset(center.x - radius * 0.15f, center.y + radius * 0.15f),
             end = androidx.compose.ui.geometry.Offset(center.x + radius * 0.15f, center.y + radius * 0.15f),
             strokeWidth = 2.5f

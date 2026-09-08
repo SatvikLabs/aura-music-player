@@ -11,7 +11,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -44,6 +44,7 @@ fun AlbumDetailScreen(
     onAddTrackToPlaylist: (Long, Long, (String) -> Unit) -> Unit,
     onAddTracksToPlaylist: (Long, List<Long>, (String, Int) -> Unit) -> Unit,
     onAddToQueue: (Track) -> Unit,
+    onAddAllToQueue: (List<Track>) -> Unit,
     onPlayNext: (Track) -> Unit,
     palette: AuraPalette,
     modifier: Modifier = Modifier
@@ -113,7 +114,7 @@ fun AlbumDetailScreen(
                     .border(1.dp, palette.neonAccent.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
             ) {
                 Icon(
-                    imageVector = Icons.Default.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
                     tint = palette.neonAccent,
                     modifier = Modifier.size(16.dp)
@@ -232,7 +233,7 @@ fun AlbumDetailScreen(
                             .clickable {
                                 if (tracks.isNotEmpty()) {
                                     onTrackSelected(tracks.first())
-                                    tracks.drop(1).forEach { onAddToQueue(it) }
+                                    onAddAllToQueue(tracks.drop(1))
                                 }
                             }
                             .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -263,7 +264,7 @@ fun AlbumDetailScreen(
                             .background(palette.secondaryAccent.copy(alpha = 0.1f))
                             .border(1.dp, palette.secondaryAccent.copy(alpha = 0.5f), RoundedCornerShape(3.dp))
                             .clickable {
-                                tracks.forEach { onAddToQueue(it) }
+                                onAddAllToQueue(tracks)
                                 Toast.makeText(context, "${tracks.size} tracks queued", Toast.LENGTH_SHORT).show()
                             }
                             .padding(horizontal = 10.dp, vertical = 4.dp)

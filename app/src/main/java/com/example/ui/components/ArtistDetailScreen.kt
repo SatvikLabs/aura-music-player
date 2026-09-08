@@ -10,7 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -41,6 +41,7 @@ fun ArtistDetailScreen(
     onAddTrackToPlaylist: (Long, Long, (String) -> Unit) -> Unit,
     onAddTracksToPlaylist: (Long, List<Long>, (String, Int) -> Unit) -> Unit,
     onAddToQueue: (Track) -> Unit,
+    onAddAllToQueue: (List<Track>) -> Unit,
     onPlayNext: (Track) -> Unit,
     palette: AuraPalette,
     modifier: Modifier = Modifier
@@ -87,7 +88,7 @@ fun ArtistDetailScreen(
                     .border(1.dp, palette.neonAccent.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
             ) {
                 Icon(
-                    imageVector = Icons.Default.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
                     tint = palette.neonAccent,
                     modifier = Modifier.size(16.dp)
@@ -160,7 +161,7 @@ fun ArtistDetailScreen(
                     .clickable {
                         if (tracks.isNotEmpty()) {
                             onTrackSelected(tracks.first())
-                            tracks.drop(1).forEach { onAddToQueue(it) }
+                            onAddAllToQueue(tracks.drop(1))
                         }
                     }
                     .padding(horizontal = 12.dp, vertical = 6.dp)

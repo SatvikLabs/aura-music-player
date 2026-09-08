@@ -11,7 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Person
@@ -36,6 +36,8 @@ import coil.compose.AsyncImage
 import com.example.data.Track
 import com.example.util.AuraPalette
 import com.example.viewmodel.PlayerUiState
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.example.ui.components.AlphabetScroller
@@ -49,15 +51,18 @@ fun FolderBrowsingScreen(
     onAddTrackToPlaylist: (Long, Long, (String) -> Unit) -> Unit,
     onAddTracksToPlaylist: (Long, List<Long>, (String, Int) -> Unit) -> Unit,
     onAddToQueue: (Track) -> Unit,
+    onAddAllToQueue: (List<Track>) -> Unit,
     onPlayNext: (Track) -> Unit,
     onLoadSongsByArtist: (String, String) -> Unit,
     onLoadSongsByAlbum: (String, String) -> Unit,
+    onCreatePlaylistFromFolder: (String, List<Track>, String, (String) -> Unit) -> Unit,
     palette: AuraPalette,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var songForPlaylistDialog by remember { mutableStateOf<Track?>(null) }
     var batchPlaylistDialog by remember { mutableStateOf(false) }
+    var showDuplicatePlaylistDialog by remember { mutableStateOf(false) }
     var viewMode by remember { mutableStateOf("Artists") }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
     var selectedAlbum by remember { mutableStateOf<String?>(null) }
@@ -225,7 +230,7 @@ fun FolderBrowsingScreen(
                             .background(Color.Black)
                             .border(1.dp, palette.neonAccent.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
                     ) {
-                        Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back", tint = palette.neonAccent)
+                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = palette.neonAccent)
                     }
 
                     Column {
@@ -254,13 +259,44 @@ fun FolderBrowsingScreen(
                             fontFamily = FontFamily.Monospace
                         )
                     }
+
+                    if (selectedArtist == null && selectedAlbum == null) {
+                        Spacer(modifier = Modifier.weight(1f))
+                        Button(
+                            onClick = {
+                                val folder = uiState.selectedFolder ?: ""
+                                val exists = uiState.playlistsList.any { it.name.equals(folder, ignoreCase = true) }
+                                if (exists) {
+                                    showDuplicatePlaylistDialog = true
+                                } else {
+                                    onCreatePlaylistFromFolder(folder, uiState.selectedFolderSongs, "NEW") { msg ->
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.Black,
+                                contentColor = palette.neonAccent
+                            ),
+                            border = BorderStroke(1.dp, palette.neonAccent.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(4.dp),
+                            modifier = Modifier.height(36.dp).testTag("create_playlist_from_folder")
+                        ) {
+                            Text(
+                                text = "CREATE PLAYLIST",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
                 }
 
                 if (selectedArtist == null && selectedAlbum == null) {
                     // STEP 1-A: Toggle Buttons (Artists & Albums)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Button(
                             onClick = { viewMode = "Artists" },
@@ -275,19 +311,19 @@ fun FolderBrowsingScreen(
                             shape = RoundedCornerShape(4.dp)
                         ) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Person,
                                     contentDescription = "Artists Mode",
                                     tint = if (viewMode == "Artists") Color.Black else palette.neonAccent,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     "ARTISTS",
                                     color = if (viewMode == "Artists") Color.Black else Color.White,
-                                    fontSize = 11.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace
                                 )
@@ -307,19 +343,51 @@ fun FolderBrowsingScreen(
                             shape = RoundedCornerShape(4.dp)
                         ) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Album,
                                     contentDescription = "Albums Mode",
                                     tint = if (viewMode == "Albums") Color.Black else palette.neonAccent,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     "ALBUMS",
                                     color = if (viewMode == "Albums") Color.Black else Color.White,
-                                    fontSize = 11.sp,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = { viewMode = "Songs" },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .testTag("toggle_songs"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (viewMode == "Songs") palette.neonAccent else Color(0xFF0F0F13)
+                            ),
+                            border = BorderStroke(1.dp, if (viewMode == "Songs") palette.neonAccent else palette.neonAccent.copy(alpha = 0.3f)),
+                            shape = RoundedCornerShape(4.dp)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = "Songs Mode",
+                                    tint = if (viewMode == "Songs") Color.Black else palette.neonAccent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    "SONGS",
+                                    color = if (viewMode == "Songs") Color.Black else Color.White,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace
                                 )
@@ -413,7 +481,7 @@ fun FolderBrowsingScreen(
                                 }
                             }
                         }
-                    } else {
+                    } else if (viewMode == "Albums") {
                         // Group by Album metadata
                         val groupedByAlbum = remember(uiState.selectedFolderSongs) {
                             uiState.selectedFolderSongs.groupBy { it.album ?: "Unknown Album" }
@@ -463,21 +531,24 @@ fun FolderBrowsingScreen(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 // Album Art image loading cleanly by album ID ContentUri or cache file
-                                                val model = remember(representativeTrack) {
+                                                var model by remember(representativeTrack) { mutableStateOf<Any?>(null) }
+                                                LaunchedEffect(representativeTrack) {
                                                     if (representativeTrack != null) {
-                                                        val cacheFile = java.io.File(context.cacheDir, "album_art_${representativeTrack.id}.jpg")
-                                                        if (cacheFile.exists()) {
-                                                            cacheFile
-                                                        } else {
-                                                            representativeTrack.albumId?.let { albId ->
-                                                                android.content.ContentUris.withAppendedId(
-                                                                    android.net.Uri.parse("content://media/external/audio/albumart"),
-                                                                    albId
-                                                                ).toString()
+                                                        withContext(Dispatchers.IO) {
+                                                            val cacheFile = java.io.File(context.cacheDir, "album_art_${representativeTrack.id}.jpg")
+                                                            model = if (cacheFile.exists()) {
+                                                                cacheFile
+                                                            } else {
+                                                                representativeTrack.albumId?.let { albId ->
+                                                                    android.content.ContentUris.withAppendedId(
+                                                                        android.net.Uri.parse("content://media/external/audio/albumart"),
+                                                                        albId
+                                                                    ).toString()
+                                                                }
                                                             }
                                                         }
                                                     } else {
-                                                        null
+                                                        model = null
                                                     }
                                                 }
 
@@ -541,6 +612,96 @@ fun FolderBrowsingScreen(
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+                    } else {
+                        // Songs Tab Content (Requirement 1)
+                        val folderSongs = uiState.selectedFolderSongs
+                        if (folderSongs.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "NO TRACKS FOUND",
+                                    color = Color.White.copy(alpha = 0.5f),
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        } else {
+                            val lazyListState = rememberLazyListState()
+                            val coroutineScope = rememberCoroutineScope()
+                            val availableLetters = remember(folderSongs) {
+                                folderSongs.mapNotNull { it.title.firstOrNull()?.uppercaseChar() }.toSet()
+                            }
+                            val letterIndexMap = remember(folderSongs) {
+                                val map = mutableMapOf<Char, Int>()
+                                folderSongs.forEachIndexed { index, track ->
+                                    val firstChar = track.title.firstOrNull()?.uppercaseChar() ?: '#'
+                                    if (!map.containsKey(firstChar)) {
+                                        map[firstChar] = index
+                                    }
+                                }
+                                map
+                            }
+
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                LazyColumn(
+                                    state = lazyListState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    items(folderSongs) { song ->
+                                        val isSelected = uiState.currentTrack.id == song.id
+                                        val isChecked = selectedSongs.contains(song.id.toLong())
+
+                                        FolderSongRow(
+                                            song = song,
+                                            isSelected = isSelected,
+                                            isChecked = isChecked,
+                                            multiSelectMode = multiSelectMode,
+                                            palette = palette,
+                                            onPlayTrack = onPlayTrack,
+                                            onAddToQueue = onAddToQueue,
+                                            onAddAllToQueue = onAddAllToQueue,
+                                            onPlayNext = onPlayNext,
+                                            onAddToPlaylistClick = { songForPlaylistDialog = it },
+                                            onCheckedChange = { checked ->
+                                                if (checked) {
+                                                    selectedSongs.add(song.id.toLong())
+                                                } else {
+                                                    selectedSongs.remove(song.id.toLong())
+                                                }
+                                            },
+                                            onMultiSelectStart = { targetSong ->
+                                                multiSelectMode = true
+                                                selectedSongs.clear()
+                                                selectedSongs.add(targetSong.id.toLong())
+                                            }
+                                        )
+                                    }
+                                }
+                                if (availableLetters.isNotEmpty()) {
+                                    AlphabetScroller(
+                                        availableLetters = availableLetters,
+                                        onLetterSelected = { letter ->
+                                            val targetIndex = letterIndexMap[letter] ?: letterIndexMap.entries.find { it.key >= letter }?.value
+                                            if (targetIndex != null) {
+                                                coroutineScope.launch {
+                                                    lazyListState.scrollToItem(targetIndex)
+                                                }
+                                            }
+                                        },
+                                        palette = palette,
+                                        modifier = Modifier
+                                            .align(Alignment.CenterEnd)
+                                            .padding(end = 2.dp)
+                                            .width(18.dp)
+                                    )
                                 }
                             }
                         }
@@ -644,44 +805,44 @@ fun FolderBrowsingScreen(
                         }
                     }
 
-                    if (filteredSongs.isEmpty()) {
-                        Box(
+                    Column(modifier = Modifier.weight(1f)) {
+                        TextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("SEARCH FOLDER TRACKS...", color = Color.Gray, fontSize = 10.sp, fontFamily = FontFamily.Monospace) },
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (searchQuery.isNotEmpty()) "NO MATCHING STREAMS" else "NO LOSSLESS SUB-STREAMS FOUND",
-                                color = Color.Gray,
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                    } else {
-                        Column(modifier = Modifier.weight(1f)) {
-                            TextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                placeholder = { Text("SEARCH FOLDER TRACKS...", color = Color.Gray, fontSize = 10.sp, fontFamily = FontFamily.Monospace) },
+                                .fillMaxWidth()
+                                .border(1.dp, palette.neonAccent.copy(alpha = 0.3f), RoundedCornerShape(4.dp)),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color(0xFF0F0F13),
+                                unfocusedContainerColor = Color(0xFF0F0F13),
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                cursorColor = palette.neonAccent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent
+                            ),
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = palette.neonAccent) },
+                            textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        if (filteredSongs.isEmpty()) {
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, palette.neonAccent.copy(alpha = 0.3f), RoundedCornerShape(4.dp)),
-                                colors = TextFieldDefaults.colors(
-                                    focusedContainerColor = Color(0xFF0F0F13),
-                                    unfocusedContainerColor = Color(0xFF0F0F13),
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White,
-                                    cursorColor = palette.neonAccent,
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent
-                                ),
-                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = palette.neonAccent) },
-                                textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (searchQuery.isNotEmpty()) "NO MATCHING STREAMS" else "NO LOSSLESS SUB-STREAMS FOUND",
+                                    color = Color.Gray,
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        } else {
                             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                                 LazyColumn(
                                     state = lazyListState,
@@ -689,155 +850,33 @@ fun FolderBrowsingScreen(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     items(filteredSongs) { song ->
-                                val isSelected = uiState.currentTrack.id == song.id
-                                val isChecked = selectedSongs.contains(song.id.toLong())
+                                        val isSelected = uiState.currentTrack.id == song.id
+                                        val isChecked = selectedSongs.contains(song.id.toLong())
 
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(if (isSelected) palette.neonAccent.copy(alpha = 0.08f) else Color(0xFF0F0F13))
-                                        .border(
-                                            width = if (isSelected) 1.dp else 0.5.dp,
-                                            color = if (isSelected) palette.neonAccent.copy(alpha = 0.8f) else palette.neonAccent.copy(alpha = 0.1f),
-                                            shape = RoundedCornerShape(4.dp)
-                                        )
-                                        .clickable {
-                                            if (multiSelectMode) {
-                                                if (isChecked) {
-                                                    selectedSongs.remove(song.id.toLong())
-                                                } else {
+                                        FolderSongRow(
+                                            song = song,
+                                            isSelected = isSelected,
+                                            isChecked = isChecked,
+                                            multiSelectMode = multiSelectMode,
+                                            palette = palette,
+                                            onPlayTrack = onPlayTrack,
+                                            onAddToQueue = onAddToQueue,
+                                            onAddAllToQueue = onAddAllToQueue,
+                                            onPlayNext = onPlayNext,
+                                            onAddToPlaylistClick = { songForPlaylistDialog = it },
+                                            onCheckedChange = { checked ->
+                                                if (checked) {
                                                     selectedSongs.add(song.id.toLong())
+                                                } else {
+                                                    selectedSongs.remove(song.id.toLong())
                                                 }
-                                            } else {
-                                                onPlayTrack(song)
+                                            },
+                                            onMultiSelectStart = { targetSong ->
+                                                multiSelectMode = true
+                                                selectedSongs.clear()
+                                                selectedSongs.add(targetSong.id.toLong())
                                             }
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                                        .testTag("folders_song_row_${song.title}")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.weight(0.72f),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            // Checkbox (Issue 6)
-                                            if (multiSelectMode) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(18.dp)
-                                                        .border(1.dp, palette.neonAccent, RoundedCornerShape(2.dp))
-                                                        .background(if (isChecked) palette.neonAccent else Color.Transparent)
-                                                        .clickable {
-                                                            if (isChecked) {
-                                                                selectedSongs.remove(song.id.toLong())
-                                                            } else {
-                                                                selectedSongs.add(song.id.toLong())
-                                                            }
-                                                        },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    if (isChecked) {
-                                                        Text("✔", color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                                    }
-                                                }
-                                            }
-
-                                            Column {
-                                                Text(
-                                                    text = song.title,
-                                                    color = if (isSelected) palette.neonAccent else Color.White,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontFamily = FontFamily.Monospace,
-                                                    maxLines = 1
-                                                )
-                                                Text(
-                                                    text = "${song.artist} // ${song.genre}",
-                                                    color = Color.White.copy(alpha = 0.5f),
-                                                    fontSize = 9.sp,
-                                                    fontFamily = FontFamily.Monospace,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                        }
-
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .background(palette.secondaryAccent.copy(alpha = 0.1f))
-                                                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                                            ) {
-                                                Text(
-                                                    text = song.fileSize,
-                                                    color = palette.secondaryAccent,
-                                                    fontSize = 8.sp,
-                                                    fontFamily = FontFamily.Monospace
-                                                )
-                                            }
-
-                                            // Context Menu / Options (Issue 10)
-                                            var showMenu by remember { mutableStateOf(false) }
-                                            Box {
-                                                IconButton(
-                                                    onClick = { showMenu = true },
-                                                    modifier = Modifier.size(24.dp).testTag("song_menu_btn_${song.id}")
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.MoreVert,
-                                                        contentDescription = "Options",
-                                                        tint = palette.neonAccent,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                }
-                                                DropdownMenu(
-                                                    expanded = showMenu,
-                                                    onDismissRequest = { showMenu = false },
-                                                    modifier = Modifier.background(Color(0xFF131317)).border(1.dp, palette.neonAccent.copy(alpha = 0.4f))
-                                                ) {
-                                                    DropdownMenuItem(
-                                                        text = { Text("ADD TO PLAYLIST", color = Color.White, fontSize = 10.sp, fontFamily = FontFamily.Monospace) },
-                                                        onClick = {
-                                                            showMenu = false
-                                                            songForPlaylistDialog = song
-                                                        }
-                                                    )
-                                                    DropdownMenuItem(
-                                                        text = { Text("ADD TO QUEUE", color = Color.White, fontSize = 10.sp, fontFamily = FontFamily.Monospace) },
-                                                        onClick = {
-                                                            showMenu = false
-                                                            onAddToQueue(song)
-                                                            Toast.makeText(context, "Added '${song.title}' to play queue", Toast.LENGTH_SHORT).show()
-                                                        }
-                                                    )
-                                                    DropdownMenuItem(
-                                                        text = { Text("PLAY NEXT", color = Color.White, fontSize = 10.sp, fontFamily = FontFamily.Monospace) },
-                                                        onClick = {
-                                                            showMenu = false
-                                                            onPlayNext(song)
-                                                            Toast.makeText(context, "'${song.title}' will play next", Toast.LENGTH_SHORT).show()
-                                                        }
-                                                    )
-                                                    DropdownMenuItem(
-                                                        text = { Text("MULTI-SELECT", color = Color.White, fontSize = 10.sp, fontFamily = FontFamily.Monospace) },
-                                                        onClick = {
-                                                            showMenu = false
-                                                            multiSelectMode = true
-                                                            selectedSongs.clear()
-                                                            selectedSongs.add(song.id.toLong())
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
+                                        )
                                     }
                                 }
                                 if (availableLetters.isNotEmpty()) {
@@ -865,8 +904,6 @@ fun FolderBrowsingScreen(
             }
         }
     }
-}
-}
 
     // ADD TARGET SONG TO PLAYLIST SELECTION DIALOG (Step 5 - Single add)
     songForPlaylistDialog?.let { targetSong ->
@@ -988,6 +1025,282 @@ fun FolderBrowsingScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+
+    // DUPLICATE PLAYLIST RESOLUTION DIALOG
+    if (showDuplicatePlaylistDialog) {
+        val folder = uiState.selectedFolder ?: ""
+        XPDialog(
+            title = "PLAYLIST CONFLICT RESOLVER",
+            onDismissRequest = { showDuplicatePlaylistDialog = false },
+            dismissButton = {
+                XPButton(text = "CANCEL", onClick = { showDuplicatePlaylistDialog = false })
+            }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "A playlist named '$folder' already exists in the database.",
+                    color = Color.Black,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Select resolution protocol:",
+                    color = Color.Black.copy(alpha = 0.7f),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+                
+                Spacer(modifier = Modifier.height(4.dp))
+                
+                Button(
+                    onClick = {
+                        showDuplicatePlaylistDialog = false
+                        onCreatePlaylistFromFolder(folder, uiState.selectedFolderSongs, "REPLACE") { msg ->
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(36.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF003C74)),
+                    shape = RoundedCornerShape(4.dp)
+                ) {
+                    Text("REPLACE EXISTING PLAYLIST", color = Color.White, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                }
+
+                Button(
+                    onClick = {
+                        showDuplicatePlaylistDialog = false
+                        onCreatePlaylistFromFolder(folder, uiState.selectedFolderSongs, "COPY") { msg ->
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(36.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF003C74)),
+                    shape = RoundedCornerShape(4.dp)
+                ) {
+                    Text("CREATE COPY", color = Color.White, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
+    }
+}
+}
+
+@Composable
+fun FolderSongRow(
+    song: Track,
+    isSelected: Boolean,
+    isChecked: Boolean,
+    multiSelectMode: Boolean,
+    palette: AuraPalette,
+    onPlayTrack: (Track) -> Unit,
+    onAddToQueue: (Track) -> Unit,
+    onAddAllToQueue: (List<Track>) -> Unit,
+    onPlayNext: (Track) -> Unit,
+    onAddToPlaylistClick: (Track) -> Unit,
+    onCheckedChange: (Boolean) -> Unit,
+    onMultiSelectStart: (Track) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var model by remember(song) { mutableStateOf<Any?>(null) }
+    LaunchedEffect(song) {
+        withContext(Dispatchers.IO) {
+            val cacheFile = java.io.File(context.cacheDir, "album_art_${song.id}.jpg")
+            model = if (cacheFile.exists()) {
+                cacheFile
+            } else {
+                song.albumId?.let { albId ->
+                    android.content.ContentUris.withAppendedId(
+                        android.net.Uri.parse("content://media/external/audio/albumart"),
+                        albId
+                    ).toString()
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (isSelected) palette.neonAccent.copy(alpha = 0.08f) else Color(0xFF0F0F13))
+            .border(
+                width = if (isSelected) 1.dp else 0.5.dp,
+                color = if (isSelected) palette.neonAccent.copy(alpha = 0.8f) else palette.neonAccent.copy(alpha = 0.1f),
+                shape = RoundedCornerShape(4.dp)
+            )
+            .clickable {
+                if (multiSelectMode) {
+                    onCheckedChange(!isChecked)
+                } else {
+                    onPlayTrack(song)
+                }
+            }
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("folders_song_row_${song.title}")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(0.72f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (multiSelectMode) {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .border(1.dp, palette.neonAccent, RoundedCornerShape(2.dp))
+                            .background(if (isChecked) palette.neonAccent else Color.Transparent)
+                            .clickable {
+                                onCheckedChange(!isChecked)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isChecked) {
+                            Text("✔", color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                // Artwork Thumbnail (Requirement 2)
+                if (model != null) {
+                    AsyncImage(
+                        model = model,
+                        contentDescription = "Song Artwork",
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .border(0.5.dp, palette.neonAccent.copy(alpha = 0.3f), RoundedCornerShape(4.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.Black)
+                            .border(0.5.dp, palette.secondaryAccent.copy(alpha = 0.3f), RoundedCornerShape(4.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Album,
+                            contentDescription = "No Art",
+                            tint = palette.secondaryAccent.copy(alpha = 0.6f),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+
+                Column {
+                    Text(
+                        text = song.title,
+                        color = if (isSelected) palette.neonAccent else Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "${song.artist} // ${song.genre}",
+                        color = Color.White.copy(alpha = 0.5f),
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Duration & File Size
+                Column(horizontalAlignment = Alignment.End) {
+                    Box(
+                        modifier = Modifier
+                            .background(palette.secondaryAccent.copy(alpha = 0.1f))
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = song.durationFormatted,
+                            color = palette.secondaryAccent,
+                            fontSize = 8.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Box(
+                        modifier = Modifier
+                            .background(palette.secondaryAccent.copy(alpha = 0.05f))
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = song.fileSize,
+                            color = palette.secondaryAccent.copy(alpha = 0.7f),
+                            fontSize = 7.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+
+                // Options Menu
+                var showMenu by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(
+                        onClick = { showMenu = true },
+                        modifier = Modifier.size(24.dp).testTag("song_menu_btn_${song.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "Options",
+                            tint = palette.neonAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                        modifier = Modifier.background(Color(0xFF131317)).border(1.dp, palette.neonAccent.copy(alpha = 0.4f))
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("ADD TO PLAYLIST", color = Color.White, fontSize = 10.sp, fontFamily = FontFamily.Monospace) },
+                            onClick = {
+                                showMenu = false
+                                onAddToPlaylistClick(song)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("ADD TO QUEUE", color = Color.White, fontSize = 10.sp, fontFamily = FontFamily.Monospace) },
+                            onClick = {
+                                showMenu = false
+                                onAddToQueue(song)
+                                Toast.makeText(context, "Added '${song.title}' to play queue", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("PLAY NEXT", color = Color.White, fontSize = 10.sp, fontFamily = FontFamily.Monospace) },
+                            onClick = {
+                                showMenu = false
+                                onPlayNext(song)
+                                Toast.makeText(context, "'${song.title}' will play next", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("MULTI-SELECT", color = Color.White, fontSize = 10.sp, fontFamily = FontFamily.Monospace) },
+                            onClick = {
+                                showMenu = false
+                                onMultiSelectStart(song)
+                            }
+                        )
                     }
                 }
             }

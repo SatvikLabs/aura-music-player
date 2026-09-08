@@ -7,7 +7,7 @@ object WidgetRotationTracker {
     private val _angle = MutableStateFlow(0f)
     val angle = _angle.asStateFlow()
     private var lastTime: Long = 0L
-    private var lastTrackId: Int? = null
+
 
     fun updateAngle(currentTime: Long): Float {
         if (lastTime == 0L) {
@@ -26,6 +26,6 @@ object WidgetRotationTracker {
     fun reset() {
         _angle.value = 0f
         lastTime = 0L
-        lastTrackId = null
+
     }
 }

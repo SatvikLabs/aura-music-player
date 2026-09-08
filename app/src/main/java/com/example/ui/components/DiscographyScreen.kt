@@ -36,6 +36,8 @@ import com.example.viewmodel.PlayerUiState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import com.example.ui.components.AlphabetScroller
 
 data class AlbumItem(
@@ -58,6 +60,7 @@ fun DiscographyScreen(
     onAddTrackToPlaylist: (Long, Long, (String) -> Unit) -> Unit,
     onAddTracksToPlaylist: (Long, List<Long>, (String, Int) -> Unit) -> Unit,
     onAddToQueue: (Track) -> Unit,
+    onAddAllToQueue: (List<Track>) -> Unit,
     onPlayNext: (Track) -> Unit,
     palette: AuraPalette,
     modifier: Modifier = Modifier
@@ -112,6 +115,7 @@ fun DiscographyScreen(
                 onAddTrackToPlaylist = onAddTrackToPlaylist,
                 onAddTracksToPlaylist = onAddTracksToPlaylist,
                 onAddToQueue = onAddToQueue,
+                onAddAllToQueue = onAddAllToQueue,
                 onPlayNext = onPlayNext,
                 palette = palette
             )
@@ -132,6 +136,7 @@ fun DiscographyScreen(
                 onAddTrackToPlaylist = onAddTrackToPlaylist,
                 onAddTracksToPlaylist = onAddTracksToPlaylist,
                 onAddToQueue = onAddToQueue,
+                onAddAllToQueue = onAddAllToQueue,
                 onPlayNext = onPlayNext,
                 palette = palette
             )
@@ -216,60 +221,63 @@ fun DiscographyScreen(
                             map
                         }
 
-                        if (filteredAlbums.isEmpty()) {
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = if (searchQuery.isNotEmpty()) "NO MATCHING ALBUMS FOUND" else "NO ALBUM ASSETS LOADED",
-                                    color = Color.Gray,
-                                    fontSize = 10.sp,
-                                    fontFamily = FontFamily.Monospace
-                                )
-                            }
-                        } else {
-                            Column(modifier = Modifier.weight(1f)) {
-                                TextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    placeholder = { Text("SEARCH ALBUMS BY SEGMENT", color = Color.Gray, fontSize = 10.sp, fontFamily = FontFamily.Monospace) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .border(1.dp, palette.neonAccent.copy(alpha = 0.3f), RoundedCornerShape(4.dp)),
-                                    colors = TextFieldDefaults.colors(
-                                        focusedContainerColor = Color(0xFF0F0F13),
-                                        unfocusedContainerColor = Color(0xFF0F0F13),
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White,
-                                        cursorColor = palette.neonAccent,
-                                        focusedIndicatorColor = Color.Transparent,
-                                        unfocusedIndicatorColor = Color.Transparent
-                                    ),
-                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = palette.neonAccent) },
-                                    textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                                )
-                                
-                                Spacer(modifier = Modifier.height(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            TextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("SEARCH ALBUMS BY SEGMENT", color = Color.Gray, fontSize = 10.sp, fontFamily = FontFamily.Monospace) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, palette.neonAccent.copy(alpha = 0.3f), RoundedCornerShape(4.dp)),
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color(0xFF0F0F13),
+                                    unfocusedContainerColor = Color(0xFF0F0F13),
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    cursorColor = palette.neonAccent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent
+                                ),
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = palette.neonAccent) },
+                                textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                            )
+                            
+                            Spacer(modifier = Modifier.height(8.dp))
 
+                            if (filteredAlbums.isEmpty()) {
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = if (searchQuery.isNotEmpty()) "NO MATCHING ALBUMS FOUND" else "NO ALBUM ASSETS LOADED",
+                                        color = Color.Gray,
+                                        fontSize = 10.sp,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                            } else {
                                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                                     LazyVerticalGrid(
                                         state = gridState,
                                         columns = GridCells.Fixed(2),
                                         modifier = Modifier.fillMaxSize(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         items(filteredAlbums) { album ->
-                                            val artModel = remember(album) {
-                                                val firstTrackWithArt = album.tracks.firstOrNull { track ->
-                                                    java.io.File(context.cacheDir, "album_art_${track.id}.jpg").exists()
-                                                }
-                                                if (firstTrackWithArt != null) {
-                                                    java.io.File(context.cacheDir, "album_art_${firstTrackWithArt.id}.jpg")
-                                                } else {
-                                                    album.albumId?.let { albId ->
-                                                        android.content.ContentUris.withAppendedId(
-                                                            android.net.Uri.parse("content://media/external/audio/albumart"),
-                                                            albId
-                                                        ).toString()
+                                            var artModel by remember(album) { mutableStateOf<Any?>(null) }
+                                            LaunchedEffect(album) {
+                                                withContext(Dispatchers.IO) {
+                                                    val firstTrackWithArt = album.tracks.firstOrNull { track ->
+                                                        java.io.File(context.cacheDir, "album_art_${track.id}.jpg").exists()
+                                                    }
+                                                    artModel = if (firstTrackWithArt != null) {
+                                                        java.io.File(context.cacheDir, "album_art_${firstTrackWithArt.id}.jpg")
+                                                    } else {
+                                                        album.albumId?.let { albId ->
+                                                            android.content.ContentUris.withAppendedId(
+                                                                android.net.Uri.parse("content://media/external/audio/albumart"),
+                                                                albId
+                                                            ).toString()
+                                                        }
                                                     }
                                                 }
                                             }
@@ -437,39 +445,39 @@ fun DiscographyScreen(
                             map
                         }
 
-                        if (filteredArtists.isEmpty()) {
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = if (searchQuery.isNotEmpty()) "NO MATCHING ARTISTS FOUND" else "NO ARTIST ASSETS LOADED",
-                                    color = Color.Gray,
-                                    fontSize = 10.sp,
-                                    fontFamily = FontFamily.Monospace
-                                )
-                            }
-                        } else {
-                            Column(modifier = Modifier.weight(1f)) {
-                                TextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    placeholder = { Text("SEARCH ARTISTS BY SEGMENT", color = Color.Gray, fontSize = 10.sp, fontFamily = FontFamily.Monospace) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .border(1.dp, palette.neonAccent.copy(alpha = 0.3f), RoundedCornerShape(4.dp)),
-                                    colors = TextFieldDefaults.colors(
-                                        focusedContainerColor = Color(0xFF0F0F13),
-                                        unfocusedContainerColor = Color(0xFF0F0F13),
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White,
-                                        cursorColor = palette.neonAccent,
-                                        focusedIndicatorColor = Color.Transparent,
-                                        unfocusedIndicatorColor = Color.Transparent
-                                    ),
-                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = palette.neonAccent) },
-                                    textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                                )
+                        Column(modifier = Modifier.weight(1f)) {
+                            TextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("SEARCH ARTISTS BY SEGMENT", color = Color.Gray, fontSize = 10.sp, fontFamily = FontFamily.Monospace) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, palette.neonAccent.copy(alpha = 0.3f), RoundedCornerShape(4.dp)),
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color(0xFF0F0F13),
+                                    unfocusedContainerColor = Color(0xFF0F0F13),
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    cursorColor = palette.neonAccent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent
+                                ),
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = palette.neonAccent) },
+                                textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                            )
 
-                                Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
 
+                            if (filteredArtists.isEmpty()) {
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = if (searchQuery.isNotEmpty()) "NO MATCHING ARTISTS FOUND" else "NO ARTIST ASSETS LOADED",
+                                        color = Color.Gray,
+                                        fontSize = 10.sp,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                            } else {
                                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                                     LazyColumn(
                                         state = artistsListState,
@@ -484,7 +492,7 @@ fun DiscographyScreen(
                                                     .background(Color(0xFF0F0F13))
                                                     .border(0.5.dp, palette.neonAccent.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
                                                     .clickable { selectedArtistName = artist.name }
-                                                    .padding(14.dp)
+                                                    .padding(10.dp)
                                                     .testTag("artist_row_${artist.name}")
                                             ) {
                                                 Row(
@@ -506,7 +514,7 @@ fun DiscographyScreen(
                                                             Text(
                                                                 text = artist.name.uppercase(),
                                                                 color = Color.White,
-                                                                fontSize = 12.sp,
+                                                                fontSize = 14.sp,
                                                                 fontWeight = FontWeight.Bold,
                                                                 fontFamily = FontFamily.Monospace
                                                             )
